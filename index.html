@@ -189,6 +189,21 @@ async function share(days){const b=block();if(!days.some(d=>d.items.length||d.wa
   try{if(navigator.share){await navigator.share({title:'Upkeep workout',url});return}}catch(e){if(e.name==='AbortError')return}
   try{await navigator.clipboard.writeText(url);toast('Link copied.')}catch(e){sheet(h('h2',{},'Copy this link'),h('textarea',{rows:5,readonly:true},url))}}
 
+// ---- backup ----
+function saveBackup(){const raw=broken?localStorage.getItem(KEY):JSON.stringify(D),d=new Date(),p=n=>String(n).padStart(2,'0');
+  const a=h('a',{href:URL.createObjectURL(new Blob([raw],{type:'application/json'})),download:'upkeep-backup-'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'.json'});
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);toast('Backup saved to Downloads.')}
+function readBackup(text){try{const d=JSON.parse(text),obj=o=>o&&typeof o==='object'&&!Array.isArray(o),arr=Array.isArray;
+  if(d.v!==1||!obj(d.ex)||!obj(d.hist)||!arr(d.blocks)||!obj(d.tour)||!obj(d.tour.done))return null;
+  const ok=Object.values(d.ex).every(e=>e&&typeof e.n==='string')&&d.blocks.every(b=>b&&arr(b.days)&&b.days.length&&b.days.every(y=>y&&arr(y.warm)&&arr(y.items)&&y.items.every(i=>d.ex[i.x])))&&Object.values(d.hist).every(a=>arr(a)&&a.every(en=>en&&arr(en.sets)));
+  return ok?d:null}catch(e){return null}}
+function restoreBackup(){const i=h('input',{type:'file',accept:'.json,application/json',id:'restore',onchange:async()=>{const f=i.files[0];if(!f)return;
+    const d=readBackup(await f.text());i.remove();if(!d)return toast("That isn't an Upkeep backup.");
+    const count=x=>x.blocks.length+(x.blocks.length===1?' block, ':' blocks, ')+((n)=>n+(n===1?' history entry':' history entries'))(Object.values(x.hist).reduce((s,a)=>s+a.length,0));
+    sheet(h('h2',{},'Restore this backup?'),h('div',{class:'m'},'Backup: '+count(d)+'. It replaces what is on this phone: '+count(D)+'.'),
+      h('div',{class:'cols'},B('Cancel',()=>dlg.close(),{class:'btn'}),B('Replace',()=>{dlg.close();const was=broken;broken=false;if(was){D=d;save();render();toast('Restored.')}else undoable('Restored',()=>{D=d})},{class:'btn pill'})))}});
+  i.hidden=true;$('#restore')?.remove();document.body.append(i);i.click()}
+
 // ---- toast, sheets, navigation ----
 let tt;
 function toast(msg,undo){const t=$('#toast');clearTimeout(tt);t.replaceChildren(h('span',{},msg),undo?B('Undo',()=>{t.hidden=true;undo()}):'');t.hidden=false;tt=setTimeout(()=>t.hidden=true,undo?6000:3000)}
@@ -304,8 +319,9 @@ function homeScreen(){const main=h('main',{});
   main.append(h('div',{class:'g'},'Blocks'),...[...D.blocks].reverse().map(b=>B([h('span',{class:'grow'},b.name),h('span',{class:'m'},b.id===D.cur?'current':'')],()=>{D.cur=b.id;D.day=0;save();go('build')},{class:'row line'})),
     h('div',{class:'cols'},B('New block',addBlock,{class:'btn'}),B('Paste a workout',()=>go('paste'),{class:'btn'})),
     h('div',{class:'g'},'More'),B('History',()=>go('hist'),{class:'row line'}),
+    B('Save backup',saveBackup,{class:'row line'}),B('Restore backup',restoreBackup,{class:'row line'}),
     B('Restart walkthrough',()=>{D.tour={done:{},off:false};save();stack=[{p:'build'}];render()},{class:'row line'}),
-    h('div',{class:'m',style:'margin:14px 6px'},'Everything is stored on this phone only. Clearing browser data erases it.'));
+    h('div',{class:'m',style:'margin:14px 6px'},'Everything is stored on this phone only. Clearing browser data erases it. A saved backup brings it back.'));
   return[head('Upkeep'),main,h('div',{class:'dock'},coach())]}
 
 // ---- paste ----
