@@ -261,9 +261,12 @@ function buildScreen(){
     const bits=[p.o.nsets?p.o.nsets+' sets':'',p.o.w!=null?wstr(p.o.w,mode)+' lb':'',known&&lastText(known)?'last '+lastText(known):'no history yet',(p.pair||pair)&&prev?'superset with '+D.ex[prev.x].n:''].filter(Boolean);
     pv.replaceChildren(h('div',{class:'pv'},h('b',{},name),h('span',{class:'m'},bits.join(' · '))));
     const alt=matches(p.name);if(low(p.name)!==low(name)&&!alt.some(n=>low(n)===low(p.name)))alt.push(cap(p.name));
-    chips.replaceChildren(...alt.map(n=>B(n,()=>{pick=n;preview();input.focus()},{class:low(n)===low(name)?'on':''})),...(prev?[B('Superset',()=>{pair=!pair;preview();input.focus()},{class:pair?'on':''})]:[]))};
+    chips.replaceChildren(...alt.map(n=>B(n,()=>{pick=n;add()},{class:low(n)===low(name)?'on':''})),...(prev?[B('Superset',()=>{pair=!pair;preview();input.focus()},{class:pair?'on':''})]:[]))};
   input.addEventListener('input',()=>{pick=null;preview()});
-  const submit=e=>{e.preventDefault();const p=parseAdd(input.value);if(!p.name)return;draftText='';addExercise(pick||resolve(p.name),p.o,p.pair||pair);$('#add').focus()};
+  const add=()=>{const p=parseAdd(input.value);if(!p.name)return;draftText='';addExercise(pick||resolve(p.name),p.o,p.pair||pair);$('#add').focus()};
+  const submit=e=>{e.preventDefault();add()};
+  // tapping a chip must not pull focus from the box, or the keyboard closes
+  chips.addEventListener('mousedown',e=>e.preventDefault());
   const active=D.ses&&D.ses.dayId===d.id;
   const dock=h('div',{class:'dock'},coach(),pv,chips,h('form',{class:'addrow',onsubmit:submit},input,h('button',{class:'btn pill'},'Add')),
     d.items.length?h('div',{class:'cols'},d.items.length>1?B([linkIcon(),'Link'],startLink,{class:'btn',style:'flex:0 0 116px'}):null,B((active?'Resume ':'Start ')+d.name,()=>startSession(d),{class:'btn'+(active?' pill':'')})):'');
