@@ -30,6 +30,9 @@ main{flex:1;overflow:auto;padding:6px 12px 16px;min-height:0}
 .line{border-bottom:1px solid rgba(255,255,255,.07);border-radius:0}
 .grp{margin:10px 0;padding-left:11px}.grp.ss{border-left:3px solid var(--acc);padding-left:8px}
 .ex{display:flex;align-items:center}.ex .main{flex:1;min-width:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 10px;text-align:left;padding:4px}.ex b{font-weight:500}
+.sel{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left;padding:4px;min-height:48px}.sel b{flex:1;min-width:0}.sel.on{background:var(--accT)}
+.dot{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--fill2);display:grid;place-items:center;font-size:15px;font-weight:700}.on>.dot{background:var(--acc);border-color:var(--acc);color:var(--on)}
+button:disabled{opacity:.4;cursor:default}
 .hd{touch-action:none;color:#59635e;font-size:22px;flex:none}
 .lift{background:var(--fill);border-radius:12px}
 .btn{background:var(--fill);border-radius:12px;min-height:48px;font-weight:600;padding:0 16px;width:100%}
@@ -220,7 +223,7 @@ const back=()=>{if(stack.length>1)history.back()};
 addEventListener('popstate',()=>{if(dlg.open)dlg.close();if(cur().p==='paste')pasted=null;if(stack.length>1)stack.pop();render()});
 
 // ---- walkthrough: each lesson finishes when you do the thing ----
-const LESSONS=[['add','Add an exercise','Type a name below and tap Add. A weight is optional, like "bench 135".'],['pair','Pair a superset','Add a second exercise, tap it, then turn on Superset with above.'],['log','Log a set','Tap Start, then tap the reps you got.'],['fix','Fix a set','Tap a logged set, then tap the right reps or delete it.'],['share','Paste or share a workout','Tap ‹ then Paste a workout. Or tap ⤴ to send this one.'],['history','See your history','Finish a workout, then tap ‹ and History.']];
+const LESSONS=[['add','Add an exercise','Type a name below and tap Add. A weight is optional, like "bench 135".'],['pair','Link a superset','With two or more exercises, tap Link, tap the ones that go together, then Confirm.'],['log','Log a set','Tap Start, then tap the reps you got.'],['fix','Fix a set','Tap a logged set, then tap the right reps or delete it.'],['share','Paste or share a workout','Tap ‹ then Paste a workout. Or tap ⤴ to send this one.'],['history','See your history','Finish a workout, then tap ‹ and History.']];
 const lesson=()=>D.tour.off?null:LESSONS.find(l=>!D.tour.done[l[0]]);
 function mark(id){if(!D.tour.done[id]){D.tour.done[id]=1;save();setTimeout(render)}}
 function coach(){const l=lesson();return l&&h('div',{class:'card coach',id:'coach'},h('h2',{style:'font-size:17px;margin-bottom:2px'},l[1]),h('div',{class:'m'},l[2]),h('div',{class:'row',style:'min-height:44px'},B('Skip tour',()=>{D.tour.off=true;save();render()},{class:'m'}),h('span',{class:'grow'}),h('span',{class:'m'},LESSONS.indexOf(l)+1+' of '+LESSONS.length)))}
@@ -262,9 +265,33 @@ function buildScreen(){
   const submit=e=>{e.preventDefault();const p=parseAdd(input.value);if(!p.name)return;draftText='';addExercise(pick||resolve(p.name),p.o,p.pair||pair);$('#add').focus()};
   const active=D.ses&&D.ses.dayId===d.id;
   const dock=h('div',{class:'dock'},coach(),pv,chips,h('form',{class:'addrow',onsubmit:submit},input,h('button',{class:'btn pill'},'Add')),
-    d.items.length?h('div',{class:'cols'},B((active?'Resume ':'Start ')+d.name,()=>startSession(d),{class:'btn'+(active?' pill':'')})):'');
+    d.items.length?h('div',{class:'cols'},d.items.length>1?B([linkIcon(),'Link'],startLink,{class:'btn',style:'flex:0 0 116px'}):null,B((active?'Resume ':'Start ')+d.name,()=>startSession(d),{class:'btn'+(active?' pill':'')})):'');
   if(draftText)preview();
   return[hd,first?'':tabs,main,dock]}
+
+// link mode: tap the exercises that go together, then Confirm. Picked in tap order.
+// touching a linked exercise picks up its whole group; tap one again to drop it
+let picked=[],touched=new Set();
+const linkIcon=()=>{const s=h('span',{});s.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="vertical-align:-3px;margin-right:8px" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>';return s};
+function startLink(){picked=[];touched=new Set();go('link')}
+function pick(x){const d=day(),it=d.items.find(i=>i.x===x),mates=d.items.filter(i=>i.g===it.g);
+  if(picked.includes(x))picked=picked.filter(t=>t!==x);
+  else if(mates.length>1&&!touched.has(it.g)){touched.add(it.g);for(const m of mates)if(!picked.includes(m.x))picked.push(m.x)}
+  else picked.push(x);
+  render()}
+function confirmLink(){const sel=picked,old=touched;picked=[];touched=new Set();
+  undoable(sel.length>1?'Linked':'Unlinked',()=>{const d=day(),first=d.items.findIndex(i=>i.x===sel[0]),at=d.items.slice(0,first).filter(i=>!sel.includes(i.x)).length,g=uid();
+    for(const i of d.items)if(old.has(i.g)&&!sel.includes(i.x))i.g=uid();
+    const moved=sel.map(x=>d.items.find(i=>i.x===x));for(const i of moved)i.g=g;
+    if(sel.length){d.items=d.items.filter(i=>!sel.includes(i.x));d.items.splice(at,0,...moved)}
+    if(sel.length>1)D.tour.done.pair=1});
+  back()}
+function linkScreen(){const d=day(),main=h('main',{}),can_=picked.length>1||touched.size>0;
+  for(const g of groups(d))main.append(h('div',{class:'grp'+(g.length>1?' ss':'')},g.map(it=>{const e=D.ex[it.x],on=picked.includes(it.x),t=lastText(it.x)||(e.start!=null?wstr(e.start,e.mode):'');
+    return h('div',{class:'ex'},B([h('span',{class:'dot'},on?'✓':''),h('b',{class:'grow'},e.n),h('span',{class:'m'},t)],()=>pick(it.x),{class:'sel'+(on?' on':''),'aria-pressed':String(on)}))})));
+  const tabs=h('div',{class:'tabs'},block().days.map((x,i)=>B(x.name,()=>{if(i===D.day)return;D.day=i;picked=[];touched=new Set();save();render()},{class:i===D.day?'on':''})));
+  return[h('header',{},h('h1',{style:'padding:7px 6px'},'Tap to link')),tabs,main,
+    h('div',{class:'dock'},h('div',{class:'cols',style:'margin:0'},B('Cancel',back,{class:'btn'}),B('Confirm',confirmLink,{class:'btn pill',disabled:!can_})))]}
 
 // drag to reorder; a row dropped between two superset partners joins them
 function drag(ev,x){ev.preventDefault();const d=day(),row=ev.target.closest('.ex'),main=row.closest('main');row.classList.add('lift');
@@ -279,14 +306,11 @@ function drag(ev,x){ev.preventDefault();const d=day(),row=ev.target.closest('.ex
     render()};
   addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up)}
 
-function setPair(x,on){const d=day(),i=d.items.findIndex(t=>t.x===x);if(i<1)return;const old=d.items[i].g,g=on?d.items[i-1].g:uid();
-  for(let n=i;n<d.items.length&&d.items[n].g===old;n++)d.items[n].g=g;if(on)mark('pair');save();render()}
 const seg=(opts,val,fn)=>h('div',{class:'seg'},opts.map(([v,l])=>B(l,()=>fn(v),{class:v===val?'on':''})));
-function exSheet(x){const e=D.ex[x],d=day(),i=d.items.findIndex(t=>t.x===x),paired=i>0&&d.items[i-1].g===d.items[i].g;
+function exSheet(x){const e=D.ex[x],d=day();
   const again=()=>{save();render();exSheet(x)};
   const note=h('input',{value:e.note,placeholder:'Note: seat height, grip, cues','aria-label':'Note',onchange:ev=>{e.note=ev.target.value.trim().slice(0,200);save()}});
-  sheet(h('h2',{},e.n),i>0?B([h('span',{class:'grow'},'Superset with above'),h('span',{class:paired?'tag':'m'},paired?'On':'Off')],()=>{setPair(x,!paired);exSheet(x)},{class:'row'}):null,
-    h('div',{class:'g'},'Weight'),seg([['total','Total'],['plates','+ Plates'],['pair','Each DB'],['bw','Bodyweight']],e.mode,v=>{e.mode=v;again()}),
+  sheet(h('h2',{},e.n),h('div',{class:'g'},'Weight'),seg([['total','Total'],['plates','+ Plates'],['pair','Each DB'],['bw','Bodyweight']],e.mode,v=>{e.mode=v;again()}),
     h('div',{class:'g'},'Log'),seg([['reps','Reps'],['time','Time'],['dist','Distance']],e.kind,v=>{if(v!==e.kind&&lastEntry(x))return toast('This has history. Add it under a new name instead.');e.kind=v;again()}),
     h('div',{class:'g'},'Note'),note,
     B('History',()=>{dlg.close();go('ex',{x})},{class:'row'}),
@@ -453,7 +477,7 @@ function exScreen(){const x=cur().x,e=D.ex[x];if(!e)return[head('History')];cons
     [...a].reverse().map(en=>h('div',{class:'row line'},h('span',{class:'m',style:'width:44px'},md(en.date)),B(fmt(en.sets,e),()=>sheet(h('h2',{},e.n+' · '+md(en.date)),B('Delete this entry',()=>{dlg.close();undoable('Deleted',()=>{D.hist[x]=D.hist[x].filter(q=>q.sid!==en.sid)})},{class:'row'})),{class:'grow',style:'text-align:left'}),arrowBtn(en,e))),
     h('div',{class:'g'},'Note'),h('input',{value:e.note,placeholder:'Note: seat height, grip, cues','aria-label':'Note',onchange:ev=>{e.note=ev.target.value.trim().slice(0,200);save()}}))]}
 
-const SCREENS={build:buildScreen,home:homeScreen,paste:pasteScreen,session:sessionScreen,done:doneScreen,hist:histScreen,ex:exScreen};
+const SCREENS={link:linkScreen,build:buildScreen,home:homeScreen,paste:pasteScreen,session:sessionScreen,done:doneScreen,hist:histScreen,ex:exScreen};
 let lastScreen;
 function render(){const app=$('#app'),p=cur().p,old=app.querySelector('main'),y=old&&lastScreen===p?old.scrollTop:0;lastScreen=p;
   app.replaceChildren(...SCREENS[p]().filter(Boolean));const m=app.querySelector('main');if(m)m.scrollTop=y}
