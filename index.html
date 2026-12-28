@@ -223,7 +223,7 @@ const back=()=>{if(stack.length>1)history.back()};
 addEventListener('popstate',()=>{if(dlg.open)dlg.close();if(cur().p==='paste')pasted=null;if(stack.length>1)stack.pop();render()});
 
 // ---- walkthrough: each lesson finishes when you do the thing ----
-const LESSONS=[['add','Add an exercise','Type a name below and tap Add. A weight is optional, like "bench 135".'],['pair','Link a superset','With two or more exercises, tap Link, tap the ones that go together, then Confirm.'],['log','Log a set','Tap Start, then tap the reps you got.'],['fix','Fix a set','Tap a logged set, then tap the right reps or delete it.'],['share','Paste or share a workout','Tap ‹ then Paste a workout. Or tap ⤴ to send this one.'],['history','See your history','Finish a workout, then tap ‹ and History.']];
+const LESSONS=[['add','Add an exercise','Type a name below and tap Add. A weight is optional, like "bench 135".'],['pair','Link a superset','With two or more exercises, tap Link, tap the ones that go together, then Confirm.'],['log','Log a set','Tap Start, then tap the reps you got. Tap + for another set.'],['fix','Fix a set','Tap a logged set, then tap the right reps or delete it.'],['share','Paste or share a workout','Tap ‹ then Paste a workout. Or tap ⤴ to send this one.'],['history','See your history','Finish a workout, then tap ‹ and History.']];
 const lesson=()=>D.tour.off?null:LESSONS.find(l=>!D.tour.done[l[0]]);
 function mark(id){if(!D.tour.done[id]){D.tour.done[id]=1;save();setTimeout(render)}}
 function coach(){const l=lesson();return l&&h('div',{class:'card coach',id:'coach'},h('h2',{style:'font-size:17px;margin-bottom:2px'},l[1]),h('div',{class:'m'},l[2]),h('div',{class:'row',style:'min-height:44px'},B('Skip tour',()=>{D.tour.off=true;save();render()},{class:'m'}),h('span',{class:'grow'}),h('span',{class:'m'},LESSONS.indexOf(l)+1+' of '+LESSONS.length)))}
@@ -257,7 +257,7 @@ function buildScreen(){
   let pick=null,pair=false;
   const preview=()=>{draftText=input.value;const p=parseAdd(input.value);if(!p.name){pv.replaceChildren();chips.replaceChildren();return}
     const name=pick||resolve(p.name),known=Object.keys(D.ex).find(k=>low(D.ex[k].n)===low(name)),c=CAT.get(low(name)),mode=p.o.mode||(known?D.ex[known].mode:c?c.mode:'total'),prev=day().items[day().items.length-1];
-    const bits=[p.o.nsets?p.o.nsets+' sets':'',p.o.w!=null?wstr(p.o.w,mode)+' lb':'',known&&lastText(known)?'last '+lastText(known):'no history yet',(p.pair||pair)&&prev?'superset with '+D.ex[prev.x].n:''].filter(Boolean);
+    const bits=[p.o.w!=null?wstr(p.o.w,mode)+' lb':'',known&&lastText(known)?'last '+lastText(known):'no history yet',(p.pair||pair)&&prev?'superset with '+D.ex[prev.x].n:''].filter(Boolean);
     pv.replaceChildren(h('div',{class:'pv'},h('b',{},name),h('span',{class:'m'},bits.join(' · '))));
     const alt=matches(p.name);if(low(p.name)!==low(name)&&!alt.some(n=>low(n)===low(p.name)))alt.push(cap(p.name));
     chips.replaceChildren(...alt.map(n=>B(n,()=>{pick=n;add()},{class:low(n)===low(name)?'on':''})),...(prev?[B('Superset',()=>{pair=!pair;preview();input.focus()},{class:pair?'on':''})]:[]))};
@@ -393,7 +393,8 @@ function startSession(d){
   editing=null;openGroups=new Set();save();go('session')}
 const sesDay=()=>{if(!D.ses)return null;const b=D.blocks.find(x=>x.id===D.ses.blockId);return b&&b.days.find(x=>x.id===D.ses.dayId)};
 const logged=x=>D.ses.sets[x]||[];
-const slots=x=>{const l=lastEntry(x),base=D.ex[x].nsets||(l?l.sets.length:3);return Math.max(logged(x).length,base+(D.ses.more[x]||0))};
+// one set to start; + opens each new one
+const slots=x=>Math.max(logged(x).length,1+(D.ses.more[x]||0));
 const open=x=>logged(x).length<slots(x);
 function selected(d){let x=D.ses.sel;if(x&&d.items.some(i=>i.x===x))return x;const n=d.items.find(i=>open(i.x));return n?n.x:null}
 function weightFor(x){const e=D.ex[x];if(x in D.ses.draft)return D.ses.draft[x];const s=logged(x);if(s.length)return s[s.length-1].w;const l=lastEntry(x);if(l)return l.sets[l.sets.length-1].w;return e.start}
@@ -404,11 +405,11 @@ function logSet(x,r,extra={}){if(!(r>0))return;const e=D.ex[x];
   const set={w:w==null?null:w,mode,r};if(e.kind==='dist')set.u=extra.u||unitFor(x);
   if(editing&&editing.x===x){D.ses.sets[x][editing.i]=set;editing=null;delete D.ses.draft[x];mark('fix');save();return render()}
   (D.ses.sets[x]=D.ses.sets[x]||[]).push(set);delete D.ses.draft[x];mark('log');
-  // next: the superset partner with the fewest sets, else the next unfinished exercise
+  // next: the superset partner with the fewest sets; you choose when to leave the exercise
   const d=sesDay(),g=groups(d).find(g=>g.some(i=>i.x===x)),at=g.findIndex(i=>i.x===x),order=[...g.slice(at+1),...g.slice(0,at+1)].filter(i=>open(i.x));
   order.sort((a,b)=>logged(a.x).length-logged(b.x).length);
-  const next=order[0]||d.items.slice(d.items.findIndex(i=>i.x===g[g.length-1].x)+1).find(i=>open(i.x))||d.items.find(i=>open(i.x));
-  D.ses.sel=next?next.x:null;save();render()}
+  const next=order[0]||[...g.slice(at+1),...g.slice(0,at+1)].sort((a,b)=>logged(a.x).length-logged(b.x).length)[0];
+  D.ses.sel=next.x;save();render()}
 function commit(){const s=D.ses;if(!s)return[];const done=[];
   for(const[x,sets]of Object.entries(s.sets)){if(!sets.length||!D.ex[x])continue;const prev=lastEntry(x);
     (D.hist[x]=D.hist[x]||[]).push({sid:s.id,date:s.date,sets,arrow:suggest(sets,prev&&prev.sets,D.ex[x])});D.ex[x].nsets=0;done.push(x)}
@@ -423,23 +424,26 @@ function doneScreen(){const rows=Object.entries(D.hist).flatMap(([x,a])=>a.filte
 
 function sessionScreen(){const d=sesDay();if(!d){setTimeout(()=>{stack=[{p:'build'}];render()});return[]}
   const sel=editing?editing.x:selected(d),gs=groups(d);
-  const total=d.items.reduce((n,i)=>n+slots(i.x),0),n=d.items.reduce((n,i)=>n+logged(i.x).length,0);
+  const n=d.items.reduce((n,i)=>n+logged(i.x).length,0);
   const main=h('main',{});
   if(d.warm.length){const all=d.warm.every((w,i)=>warmDone.has(i)),op=showWarm==null?!n&&!all:showWarm;
     main.append(B([h('span',{class:'g grow',style:'margin:0'},'Warm-up'+(all?' ✓':'')),h('span',{class:'m'},op?'⌃':'⌄')],()=>{showWarm=!op;render()},{class:'row'}));
     if(op)main.append(...d.warm.map((w,i)=>B([h('span',{class:'tag'},warmDone.has(i)?'✓':'○'),h('span',{class:'grow'+(warmDone.has(i)?' m':'')},w)],()=>{warmDone.has(i)?warmDone.delete(i):warmDone.add(i);showWarm=warmDone.size<d.warm.length?true:null;render()},{class:'row'})))}
   for(const g of gs){const here=g.some(i=>i.x===sel),done=g.every(i=>!open(i.x)),key=g[0].x;
-    if(!here&&!openGroups.has(key)){main.append(B([h('span',{class:'grow m'},(done?'✓ ':'')+g.map(i=>D.ex[i.x].n).join(' · ')),h('span',{class:'m'},g.reduce((a,i)=>a+logged(i.x).length,0)+' of '+g.reduce((a,i)=>a+slots(i.x),0)+' ⌄')],()=>{openGroups.add(key);D.ses.sel=(g.find(i=>open(i.x))||g[0]).x;editing=null;render()},{class:'row'}));continue}
+    if(!here&&!openGroups.has(key)){main.append(B([h('span',{class:'grow m'},(done?'✓ ':'')+g.map(i=>D.ex[i.x].n).join(' · ')),h('span',{class:'m'},(k=>k?k+(k===1?' set ':' sets '):'')(g.reduce((a,i)=>a+logged(i.x).length,0))+'⌄')],()=>{openGroups.add(key);D.ses.sel=(g.find(i=>open(i.x))||g[0]).x;editing=null;render()},{class:'row'}));continue}
     main.append(h('div',{class:'card'},g.map((it,gi)=>{const x=it.x,e=D.ex[x],got=logged(x);
       return h('div',{},h('div',{class:'row'},h('span',{class:'tag'},g.length>1?'ABCDEF'[gi]:''),B(e.n,()=>{D.ses.sel=x;editing=null;render()},{class:'grow',style:'text-align:left;font-weight:600'}),B('⋯',()=>sesSheet(x),{class:'m','aria-label':'More for '+e.n})),
         h('div',{class:'m sub'},lastEntry(x)?'Last: '+lastText(x):'First time'),
         h('div',{class:'sets'},Array.from({length:slots(x)},(_,i)=>{const s=got[i],isCur=editing?editing.x===x&&editing.i===i:x===sel&&i===got.length;
-          return B(s?fmt([s],e):'set '+(i+1),()=>{editing=s?{x,i}:null;D.ses.sel=x;if(s)D.ses.draft[x]=s.w;else delete D.ses.draft[x];render()},{class:'s'+(s?' d':'')+(isCur?' c':'')})}),B('+',()=>{D.ses.more[x]=(D.ses.more[x]||0)+1;D.ses.sel=x;editing=null;save();render()},{class:'s','aria-label':'Add a set to '+e.n})),
+          return B(s?fmt([s],e):'set '+(i+1),()=>{editing=s?{x,i}:null;D.ses.sel=x;if(s)D.ses.draft[x]=s.w;else delete D.ses.draft[x];render()},{class:'s'+(s?' d':'')+(isCur?' c':'')})}),B('+',()=>{D.ses.more[x]=slots(x);D.ses.sel=x;editing=null;save();render()},{class:'s','aria-label':'Add a set to '+e.n})),
         e.note?h('div',{class:'m sub'},'📝 '+e.note):'')})))}
-  const hd=h('header',{},B('‹',back,{class:'ic','aria-label':'Back'}),h('h1',{},d.name),h('span',{class:'m'},n+' of '+total+' sets'),B('Finish',finish,{class:'btn',style:'width:auto'}));
+  const hd=h('header',{},B('‹',back,{class:'ic','aria-label':'Back'}),h('h1',{},d.name),h('span',{class:'m'},n+(n===1?' set':' sets')),B('Finish',finish,{class:'btn',style:'width:auto'}));
   return[hd,main,h('div',{class:'dock'},coach(),sel?logger(sel):h('div',{},h('div',{class:'m',style:'text-align:center;margin-bottom:8px'},'All sets logged.'),B('Finish',finish,{class:'btn pill'})))]}
 
-function logger(x){const e=D.ex[x],w=weightFor(x),i=editing?editing.i:logged(x).length;
+// no open set: offer the next one, or move on
+function idle(x){const gs=groups(sesDay()),nx=gs[gs.findIndex(g=>g.some(i=>i.x===x))+1],n=logged(x).length;
+  return h('div',{},B('+ '+D.ex[x].n+' · set '+(n+1),()=>{D.ses.more[x]=n;D.ses.sel=x;save();render()},{class:'btn pill'}),nx?B('Next: '+nx.map(i=>D.ex[i.x].n).join(' · ')+' ›',()=>{D.ses.sel=nx[0].x;save();render()},{class:'btn',style:'margin-top:8px'}):'')}
+function logger(x){if(!editing&&!open(x))return idle(x);const e=D.ex[x],w=weightFor(x),i=editing?editing.i:logged(x).length;
   const l=lastEntry(x),prev=editing?logged(x)[i]:l&&(l.sets[i]||l.sets[l.sets.length-1]);
   const setW=v=>{D.ses.draft[x]=v;save();render()};
   const label=e.mode==='plates'?'lb plates':e.mode==='pair'?'lb each':'lb';
