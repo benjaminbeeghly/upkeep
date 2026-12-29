@@ -63,7 +63,7 @@ dialog .row{border-bottom:1px solid rgba(255,255,255,.07);border-radius:0}
 #toast{position:fixed;left:12px;right:12px;top:calc(70px + env(safe-area-inset-top));max-width:536px;margin:0 auto;background:#222;border:1px solid rgba(255,255,255,.1);border-radius:12px;display:flex;align-items:center;padding:0 6px 0 14px;min-height:48px;z-index:9}
 #toast span{flex:1}#toast button{color:var(--acc);font-weight:600;padding:0 10px}
 [hidden]{display:none!important}
-.chips.wc{flex-wrap:wrap;margin-top:8px}header h1{font-size:26px}</style>
+.chips.wc{flex-wrap:wrap;margin-top:8px}header h1{font-size:26px}.sr b em{font-style:normal;opacity:.55}.log{font-size:26px;min-height:64px;margin-top:8px;border-radius:99px}@media (max-height:780px){.log{font-size:22px;min-height:52px;margin-top:4px}}/* the walkthrough card makes the panel tighten up */.dock:has(#coach){max-height:80dvh}.dock:has(#coach) .st .v{font-size:52px;min-height:56px}.dock:has(#coach) .st>button{width:52px;height:52px}.dock:has(#coach) .keys button{min-height:46px}.dock:has(#coach) .log{min-height:48px;font-size:22px}.dock:has(#coach) .coach{margin-bottom:6px;padding:8px 12px}</style>
 </head>
 <body>
 <div id="app"></div>
@@ -224,7 +224,7 @@ const back=()=>{if(stack.length>1)history.back()};
 addEventListener('popstate',()=>{if(dlg.open)dlg.close();if(cur().p==='paste')pasted=null;if(stack.length>1)stack.pop();render()});
 
 // ---- walkthrough: each lesson finishes when you do the thing ----
-const LESSONS=[['add','Add an exercise','Type a name below and tap Add. A weight is optional, like "bench 135".'],['pair','Link a superset','Press and hold an exercise and tap Link. Tap the ones that go together, then Confirm. Press and hold also edits and moves.'],['log','Log a set','Tap an exercise, then tap the reps you got. The next set is ready right away.'],['fix','Fix a set','Tap a logged set, then tap the right reps or delete it. In a superset, tap the name first.'],['share','Paste or share a workout','Tap ‹ then Paste a workout. Or tap ⤴ to send this one.'],['history','See your history','Finish a workout, then tap ‹ and History.']];
+const LESSONS=[['add','Add an exercise','Type a name below and tap Add. A weight is optional, like "bench 135".'],['pair','Link a superset','Press and hold an exercise and tap Link. Tap the ones that go together, then Confirm. Press and hold also edits and moves.'],['log','Log a set',"Tap an exercise, tap the reps you got, then Log. Last time's reps start selected."],['fix','Fix a set','Tap a logged set, pick the right reps and Save, or delete it. In a superset, tap the name first.'],['share','Paste or share a workout','Tap ‹ then Paste a workout. Or tap ⤴ to send this one.'],['history','See your history','Finish a workout, then tap ‹ and History.']];
 const lesson=()=>D.tour.off?null:LESSONS.find(l=>!D.tour.done[l[0]]);
 function mark(id){if(!D.tour.done[id]){D.tour.done[id]=1;save();setTimeout(render)}}
 function coach(){const l=lesson();return l&&h('div',{class:'card coach',id:'coach'},h('h2',{style:'font-size:17px;margin-bottom:2px'},l[1]),h('div',{class:'m'},l[2]),h('div',{class:'row',style:'min-height:44px'},B('Skip tour',()=>{D.tour.off=true;save();render()},{class:'m'}),h('span',{class:'grow'}),h('span',{class:'m'},LESSONS.indexOf(l)+1+' of '+LESSONS.length)))}
@@ -407,8 +407,13 @@ const logged=x=>D.ses.sets[x]||[];
 function selected(d){const x=D.ses.sel;if(x&&d.items.some(i=>i.x===x))return x;const n=d.items.find(i=>!logged(i.x).length)||d.items[0];return n?n.x:null}
 function weightFor(x){const e=D.ex[x];if(x in D.ses.draft)return D.ses.draft[x];const s=logged(x);if(s.length)return s[s.length-1].w;const l=lastEntry(x);if(l)return l.sets[l.sets.length-1].w;return e.start}
 let unitOverride={};
+// reps chosen but not yet logged; last time's (or the set being fixed) start selected
+let pickR={};
+const pickKey=(x,i)=>x+'/'+i+(editing?'e':'');
+function prevSet(x,i){if(editing&&editing.x===x)return logged(x)[i];const l=lastEntry(x);return l&&(l.sets[i]||l.sets[l.sets.length-1])}
+function repsFor(x,i){const k=pickKey(x,i);if(k in pickR)return pickR[k];const p=prevSet(x,i);return p?p.r:null}
 function unitFor(x){if(unitOverride[x])return unitOverride[x];const l=lastEntry(x),s=logged(x);return(s.length&&s[s.length-1].u)||(l&&l.sets[l.sets.length-1].u)||'mi'}
-function logSet(x,r,extra={}){if(!(r>0))return;const e=D.ex[x];
+function logSet(x,r,extra={}){if(!(r>0))return;pickR={};const e=D.ex[x];
   const w=extra.w!==undefined?extra.w:weightFor(x),mode=extra.mode||(e.mode==='bw'&&w!=null?'total':e.mode);
   const set={w:w==null?null:w,mode,r};if(e.kind==='dist')set.u=extra.u||unitFor(x);
   if(editing&&editing.x===x){D.ses.sets[x][editing.i]=set;editing=null;delete D.ses.draft[x];mark('fix');save();return render()}
@@ -452,7 +457,8 @@ function sessionScreen(){const d=sesDay();if(!d){setTimeout(()=>{stack=[{p:'buil
     // the ones you aren't on show what you've done, no more
     if(!on)return box(h('div',{class:'mini'},got.map(f).join(', ')));
     const rows=Array.from({length:Math.max(got.length+1,l?l.sets.length:0)},(_,i)=>{const q=got[i],p=l&&l.sets[i],here=editing?editing.x===x&&editing.i===i:i===got.length;
-      const w=wstr(weightFor(x),e.mode)||(e.mode==='bw'?'BW':''),now=q?f(q):i===got.length?(w?w+' ×':'–'):'';
+      const w=wstr(weightFor(x),e.mode)||(e.mode==='bw'?'BW':''),r=here?repsFor(x,i):null,pend=r!=null?(w&&w!=='BW'?w+' × ':'')+rstr({r,u:e.kind==='dist'?unitFor(x):null},e.kind):'',
+        now=here&&pend?h('em',{},pend):q?f(q):i===got.length?(w?w+' ×':'–'):'';
       const kids=[h('i',{},i+1),h('b',{},now),h('span',{},p?f(p):'')],cls='sr'+(q?' d':'')+(here?' c':'');
       return q?B(kids,()=>{editing={x,i};D.ses.draft[x]=q.w;render()},{class:cls,'aria-label':'Set '+(i+1)+', '+f(q)}):h('div',{class:cls},kids)});
     return box(h('div',{class:'sr hd2'},h('i',{},'Set'),h('b',{},'Today'),h('span',{},l?'Last time':'')),rows,e.note?h('div',{class:'m'},e.note):'')}));
@@ -463,7 +469,7 @@ function sessionScreen(){const d=sesDay();if(!d){setTimeout(()=>{stack=[{p:'buil
 function nextGroup(x){const gs=groups(sesDay()),n=gs.findIndex(g=>g.some(i=>i.x===x));return[...gs.slice(n+1),...gs.slice(0,Math.max(n,0))].find(g=>g.every(i=>!logged(i.x).length))}
 
 function logger(x){const e=D.ex[x],w=weightFor(x),i=editing?editing.i:logged(x).length;
-  const l=lastEntry(x),prev=editing?logged(x)[i]:l&&(l.sets[i]||l.sets[l.sets.length-1]);
+  const prev=prevSet(x,i),chosen=repsFor(x,i);
   const setW=v=>{D.ses.draft[x]=v;save();render()};
   const label=e.mode==='plates'?'lb plates':e.mode==='pair'?'lb each':'lb';
   const step=h('div',{class:'st'},B('−',()=>setW(w==null||w<=5&&e.mode==='bw'?null:Math.max(0,w-5)),{'aria-label':'Less weight'}),
@@ -477,10 +483,11 @@ function logger(x){const e=D.ex[x],w=weightFor(x),i=editing?editing.i:logged(x).
   else{const from=Math.max(1,(hint||10)-5);keys=Array.from({length:9},(_,k)=>from+k)}
   const nx=editing?null:nextGroup(x);
   const unit=e.mode==='bw'&&w==null?'Bodyweight':label;
-  return h('div',{},step,h('div',{class:'hint'},h('span',{},unit+'. '+(editing?'Fix set '+(i+1)+': tap the right number.':'Tap '+(e.kind==='time'?'seconds':e.kind==='dist'?unitFor(x):'reps')+' to log.')),
+  return h('div',{},step,h('div',{class:'hint'},h('span',{},unit+'. '+(editing?'Fix set '+(i+1)+': tap the right number, then Save.':'Tap '+(e.kind==='time'?'seconds':e.kind==='dist'?unitFor(x):'reps')+', then Log.')),
       e.kind==='dist'?B(unitFor(x),()=>{const u=['mi','km','m','yd'];unitOverride[x]=u[(u.indexOf(unitFor(x))+1)%4];render()},{'aria-label':'Change unit',style:'color:var(--acc)'}):'',
       B('⌨',()=>typeSet(x),{'aria-label':'Type a set'})),
-    h('div',{class:'keys'},keys.map(k=>B(String(k),()=>logSet(x,k),{class:hint===k?'hi':''})),B('…',more,{'aria-label':'Other number'})),
+    h('div',{class:'keys'},keys.map(k=>B(String(k),()=>{pickR={[pickKey(x,i)]:k};render()},{class:chosen===k?'hi':'','aria-pressed':String(chosen===k)})),B('…',more,{'aria-label':'Other number'})),
+    B(chosen==null?'Tap '+(e.kind==='time'?'seconds':e.kind==='dist'?'a distance':'reps')+' first':(editing?'Save ':'Log ')+(w!=null?wstr(w,e.mode==='bw'?'total':e.mode)+' × ':'')+rstr({r:chosen,u:e.kind==='dist'?unitFor(x):null},e.kind),()=>logSet(x,chosen),{class:'btn pill log',disabled:chosen==null}),
     editing?h('div',{class:'cols'},B('Cancel',()=>{delete D.ses.draft[x];editing=null;render()},{class:'btn'}),B('Delete set',()=>{const k=editing.i;editing=null;mark('fix');undoable('Set deleted',()=>{D.ses.sets[x].splice(k,1);delete D.ses.draft[x]})},{class:'btn'})):nx?B('Then '+nx.map(i=>D.ex[i.x].n).join(', '),()=>{D.ses.sel=nx[0].x;save();render()},{class:'then'}):'')}
 function typeSet(x){const e=D.ex[x];ask(e.kind==='time'?'e.g. 45 or 25 x 45':e.kind==='dist'?'e.g. 0.5 mi or 400 m':'e.g. 35s x 10, +90 x 6 or 8','',v=>{
   if(e.kind==='dist'){const m=v.match(/^\s*(\d*\.?\d+)\s*(mi|km|m|yd)?\s*$/i);if(!m)return toast("Couldn't read that.");return logSet(x,+m[1],{u:(m[2]||unitFor(x)).toLowerCase()})}
