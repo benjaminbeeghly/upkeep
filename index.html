@@ -223,7 +223,7 @@ const back=()=>{if(stack.length>1)history.back()};
 addEventListener('popstate',()=>{if(dlg.open)dlg.close();if(cur().p==='paste')pasted=null;if(stack.length>1)stack.pop();render()});
 
 // ---- walkthrough: each lesson finishes when you do the thing ----
-const LESSONS=[['add','Add an exercise','Type a name below and tap Add. A weight is optional, like "bench 135".'],['pair','Link a superset','With two or more exercises, tap Link, tap the ones that go together, then Confirm.'],['log','Log a set','Tap Start, then tap the reps you got. Tap + for another set.'],['fix','Fix a set','Tap a logged set, then tap the right reps or delete it.'],['share','Paste or share a workout','Tap ‹ then Paste a workout. Or tap ⤴ to send this one.'],['history','See your history','Finish a workout, then tap ‹ and History.']];
+const LESSONS=[['add','Add an exercise','Type a name below and tap Add. A weight is optional, like "bench 135".'],['pair','Link a superset','With two or more exercises, tap Link, tap the ones that go together, then Confirm.'],['log','Log a set','Tap an exercise, then tap the reps you got. Tap + for another set.'],['fix','Fix a set','Tap a logged set, then tap the right reps or delete it.'],['share','Paste or share a workout','Tap ‹ then Paste a workout. Or tap ⤴ to send this one.'],['history','See your history','Finish a workout, then tap ‹ and History.']];
 const lesson=()=>D.tour.off?null:LESSONS.find(l=>!D.tour.done[l[0]]);
 function mark(id){if(!D.tour.done[id]){D.tour.done[id]=1;save();setTimeout(render)}}
 function coach(){const l=lesson();return l&&h('div',{class:'card coach',id:'coach'},h('h2',{style:'font-size:17px;margin-bottom:2px'},l[1]),h('div',{class:'m'},l[2]),h('div',{class:'row',style:'min-height:44px'},B('Skip tour',()=>{D.tour.off=true;save();render()},{class:'m'}),h('span',{class:'grow'}),h('span',{class:'m'},LESSONS.indexOf(l)+1+' of '+LESSONS.length)))}
@@ -249,7 +249,9 @@ function buildScreen(){
     if(openWarm){const i=h('input',{placeholder:'Add warm-up, e.g. hip hikes x10','aria-label':'Add warm-up',enterkeyhint:'done'});
       main.append(...d.warm.map((w,n)=>h('div',{class:'row line'},h('span',{class:'grow'},w),B('✕',()=>undoable('Removed '+w,()=>day().warm.splice(n,1)),{'aria-label':'Remove '+w,class:'m'}))),h('form',{class:'addrow',style:'margin-top:8px',onsubmit:e=>{e.preventDefault();const v=i.value.trim();if(!v)return;d.warm.push(v.slice(0,80));save();render();$('[aria-label="Add warm-up"]').focus()}},i,h('button',{class:'btn'},'Add')))}
     for(const g of groups(d))main.append(h('div',{class:'grp'+(g.length>1?' ss':''),},g.map(it=>{const e=D.ex[it.x],t=lastText(it.x)||(e.start!=null?wstr(e.start,e.mode):'');
-      return h('div',{class:'ex','data-x':it.x},B([h('b',{},e.n),h('span',{class:'m'},t)],()=>exSheet(it.x),{class:'main'}),B('≡',null,{class:'hd','aria-label':'Reorder '+e.n,onpointerdown:ev=>drag(ev,it.x)}))})));
+      const got=D.ses&&D.ses.dayId===d.id&&D.ses.sets[it.x]||[];
+      // tap the name to log it, in any order; ⋯ edits
+      return h('div',{class:'ex','data-x':it.x},B([h('b',{},e.n),h('span',{class:'m',style:got.length?'color:#9ad1b4':''},got.length?'✓ '+fmt(got,e):t)],()=>startSession(d,it.x),{class:'main'}),B('⋯',()=>exSheet(it.x),{class:'m','aria-label':'Edit '+e.n}),B('≡',null,{class:'hd','aria-label':'Reorder '+e.n,onpointerdown:ev=>drag(ev,it.x)}))})));
     if(!d.items.length)main.append(h('div',{class:'m',style:'text-align:center;padding:30px 10px'},'No exercises yet.'),h('div',{class:'cols'},B('Add from earlier',earlierSheet,{class:'btn'}),B('Paste a workout',()=>go('paste'),{class:'btn'})));
   }
   const pv=h('div',{}),chips=h('div',{class:'chips'});
@@ -266,9 +268,9 @@ function buildScreen(){
   const submit=e=>{e.preventDefault();add()};
   // tapping a chip must not pull focus from the box, or the keyboard closes
   chips.addEventListener('mousedown',e=>e.preventDefault());
-  const active=D.ses&&D.ses.dayId===d.id;
+  const active=D.ses&&D.ses.dayId===d.id&&Object.values(D.ses.sets).some(a=>a.length);
   const dock=h('div',{class:'dock'},coach(),pv,chips,h('form',{class:'addrow',onsubmit:submit},input,h('button',{class:'btn pill'},'Add')),
-    d.items.length?h('div',{class:'cols'},d.items.length>1?B([linkIcon(),'Link'],startLink,{class:'btn',style:'flex:0 0 116px'}):null,B((active?'Resume ':'Start ')+d.name,()=>startSession(d),{class:'btn'+(active?' pill':'')})):'');
+    d.items.length>1||active?h('div',{class:'cols'},d.items.length>1?B([linkIcon(),'Link'],startLink,{class:'btn',style:'flex:0 0 116px'}):null,active?B('Finish '+d.name,finish,{class:'btn pill'}):null):'');
   if(draftText)preview();
   return[hd,first?'':tabs,main,dock]}
 
@@ -342,7 +344,7 @@ function earlierSheet(){const d=day(),have=new Set(d.items.map(i=>i.x));
     exs.length?h('div',{class:'g'},'One exercise'):null,exs.map(k=>B([h('span',{class:'grow'},D.ex[k].n),h('span',{class:'m'},lastText(k))],ev=>{d.items.push({x:k,g:uid()});mark('add');save();render();ev.currentTarget.remove()},{class:'row'})))}
 
 function homeScreen(){const main=h('main',{});
-  if(D.ses){const b=D.blocks.find(x=>x.id===D.ses.blockId),d=b&&b.days.find(x=>x.id===D.ses.dayId);if(d)main.append(h('div',{class:'cols'},B('Resume '+d.name,()=>{D.cur=b.id;D.day=b.days.indexOf(d);startSession(d)},{class:'btn pill'})))}
+  if(D.ses&&Object.values(D.ses.sets).some(a=>a.length)){const b=D.blocks.find(x=>x.id===D.ses.blockId),d=b&&b.days.find(x=>x.id===D.ses.dayId);if(d)main.append(h('div',{class:'cols'},B('Resume '+d.name,()=>{D.cur=b.id;D.day=b.days.indexOf(d);startSession(d)},{class:'btn pill'})))}
   main.append(h('div',{class:'g'},'Blocks'),...[...D.blocks].reverse().map(b=>B([h('span',{class:'grow'},b.name),h('span',{class:'m'},b.id===D.cur?'current':'')],()=>{D.cur=b.id;D.day=0;save();go('build')},{class:'row line'})),
     h('div',{class:'cols'},B('New block',addBlock,{class:'btn'}),B('Paste a workout',()=>go('paste'),{class:'btn'})),
     h('div',{class:'g'},'More'),B('History',()=>go('hist'),{class:'row line'}),
@@ -386,11 +388,11 @@ function importPlan(p){
 
 // ---- session ----
 let editing=null,openGroups=new Set(),warmDone=new Set(),showWarm=null;
-function startSession(d){
+function startSession(d,x){
   if(D.ses&&D.ses.dayId!==d.id&&Object.values(D.ses.sets).some(a=>a.length))
-    return sheet(h('h2',{},'A workout is still open'),h('div',{class:'m'},'Save it before starting '+d.name+'.'),h('div',{class:'cols'},B('Save and start',()=>{dlg.close();commit();startSession(d)},{class:'btn pill'})));
+    return sheet(h('h2',{},'A workout is still open'),h('div',{class:'m'},'Save it before starting '+d.name+'.'),h('div',{class:'cols'},B('Save and start',()=>{dlg.close();commit();startSession(d,x)},{class:'btn pill'})));
   if(!D.ses||D.ses.dayId!==d.id){D.ses={id:uid(),date:today(),blockId:D.cur,dayId:d.id,sets:{},draft:{},more:{},sel:null};warmDone=new Set();showWarm=null}
-  editing=null;openGroups=new Set();save();go('session')}
+  editing=null;openGroups=new Set();if(x)D.ses.sel=x;save();go('session')}
 const sesDay=()=>{if(!D.ses)return null;const b=D.blocks.find(x=>x.id===D.ses.blockId);return b&&b.days.find(x=>x.id===D.ses.dayId)};
 const logged=x=>D.ses.sets[x]||[];
 // one set to start; + opens each new one
