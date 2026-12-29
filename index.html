@@ -62,7 +62,7 @@ dialog .row{border-bottom:1px solid rgba(255,255,255,.07);border-radius:0}
 #toast{position:fixed;left:12px;right:12px;top:calc(70px + env(safe-area-inset-top));max-width:536px;margin:0 auto;background:#1b2321;border:1px solid rgba(255,255,255,.1);border-radius:12px;display:flex;align-items:center;padding:0 6px 0 14px;min-height:48px;z-index:9}
 #toast span{flex:1}#toast button{color:var(--acc);font-weight:600;padding:0 10px}
 [hidden]{display:none!important}
-.addrow .li{flex:0 0 52px;padding:0}.addrow .li svg{margin:0!important}</style>
+.addrow .li{flex:0 0 52px;padding:0}.addrow .li svg{margin:0!important}.chips.wc{flex-wrap:wrap;margin-top:8px}</style>
 </head>
 <body>
 <div id="app"></div>
@@ -237,6 +237,15 @@ function addExercise(name,o,pair){const d=day(),x=exFor(name,o);
   if(d.items.some(i=>i.x===x))return toast(D.ex[x].n+' is already in '+d.name+'.');
   const prev=d.items[d.items.length-1];d.items.push({x,g:pair&&prev?prev.g:uid()});mark('add');if(pair&&prev)mark('pair');save();render()}
 
+// warm-up suggestions: ones already used come first, then common ones
+const WARM=['BW squat','Glute bridge','Hip hikes','Band pull apart','Band pull down','Cossack squats','Pogo hops','Dead bug','Bird dog','Cat cow','Leg swings','Arm circles',"World's greatest stretch"];
+const warmKey=w=>low(w).replace(/\s+x\s*\d+.*$/,''); // "hip hikes x10" is still hip hikes
+function warmChips(d,i){const box=h('div',{class:'chips wc'}),mine=D.blocks.flatMap(b=>b.days.flatMap(y=>y.warm)),have=new Set(d.warm.map(warmKey));
+  const all=[...new Map([...WARM,...mine].map(w=>[warmKey(w),w])).values()].filter(w=>!have.has(warmKey(w))).sort((a,b)=>mine.includes(b)-mine.includes(a));
+  const fill=()=>{const q=low(i.value.trim());box.replaceChildren(...all.filter(w=>low(w).includes(q)).slice(0,6).map(w=>B(w,()=>{const typing=document.activeElement===i;d.warm.push(w);save();render();if(typing)$('[aria-label="Add warm-up"]').focus()})))};
+  // tapping a chip must not pull focus from the box, or the keyboard closes
+  box.addEventListener('mousedown',e=>e.preventDefault());i.addEventListener('input',fill);fill();return box}
+
 function buildScreen(){
   const b=block(),d=day(),empty=!b.days.some(x=>x.items.length||x.warm.length),first=empty&&!!lesson()&&D.blocks.length===1;
   const hd=first&&stack.length===1?h('header',{},can(),h('h1',{},'Upkeep'),icon('⚙','Menu',()=>go('home'))):
@@ -247,7 +256,7 @@ function buildScreen(){
   else{
     main.append(B([h('span',{class:'g',style:'margin:0;flex:none'},'Warm-up'+(d.warm.length?' · '+d.warm.length:'')),h('span',{class:'grow m',style:'text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'},openWarm?'':d.warm.join(', ')),h('span',{class:'m'},openWarm?'⌃':'⌄')],()=>{openWarm=!openWarm;render()},{class:'row'}));
     if(openWarm){const i=h('input',{placeholder:'Add warm-up, e.g. hip hikes x10','aria-label':'Add warm-up',enterkeyhint:'done'});
-      main.append(...d.warm.map((w,n)=>h('div',{class:'row line'},h('span',{class:'grow'},w),B('✕',()=>undoable('Removed '+w,()=>day().warm.splice(n,1)),{'aria-label':'Remove '+w,class:'m'}))),h('form',{class:'addrow',style:'margin-top:8px',onsubmit:e=>{e.preventDefault();const v=i.value.trim();if(!v)return;d.warm.push(v.slice(0,80));save();render();$('[aria-label="Add warm-up"]').focus()}},i,h('button',{class:'btn'},'Add')))}
+      main.append(...d.warm.map((w,n)=>h('div',{class:'row line'},h('span',{class:'grow'},w),B('✕',()=>undoable('Removed '+w,()=>day().warm.splice(n,1)),{'aria-label':'Remove '+w,class:'m'}))),h('form',{class:'addrow',style:'margin-top:8px',onsubmit:e=>{e.preventDefault();const v=i.value.trim();if(!v)return;d.warm.push(v.slice(0,80));save();render();$('[aria-label="Add warm-up"]').focus()}},i,h('button',{class:'btn'},'Add')),warmChips(d,i))}
     for(const g of groups(d))main.append(h('div',{class:'grp'+(g.length>1?' ss':''),},g.map(it=>{const e=D.ex[it.x],t=lastText(it.x)||(e.start!=null?wstr(e.start,e.mode):'');
       const got=D.ses&&D.ses.dayId===d.id&&D.ses.sets[it.x]||[];
       // tap the name to log it, in any order; ⋯ edits
