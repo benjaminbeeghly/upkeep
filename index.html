@@ -389,6 +389,7 @@ function importPlan(p){
 // ---- session ----
 let editing=null,openGroups=new Set(),warmDone=new Set(),showWarm=null;
 function startSession(d,x){
+  if(saveStale())D.day=block().days.indexOf(d);
   if(D.ses&&D.ses.dayId!==d.id&&Object.values(D.ses.sets).some(a=>a.length))
     return sheet(h('h2',{},'A workout is still open'),h('div',{class:'m'},'Save it before starting '+d.name+'.'),h('div',{class:'cols'},B('Save and start',()=>{dlg.close();commit();startSession(d,x)},{class:'btn pill'})));
   if(!D.ses||D.ses.dayId!==d.id){D.ses={id:uid(),date:today(),blockId:D.cur,dayId:d.id,sets:{},draft:{},more:{},sel:null};warmDone=new Set();showWarm=null}
@@ -416,8 +417,15 @@ function commit(){const s=D.ses;if(!s)return[];const done=[];
   for(const[x,sets]of Object.entries(s.sets)){if(!sets.length||!D.ex[x])continue;const prev=lastEntry(x);
     (D.hist[x]=D.hist[x]||[]).push({sid:s.id,date:s.date,sets,arrow:suggest(sets,prev&&prev.sets,D.ex[x])});D.ex[x].nsets=0;done.push(x)}
   D.ses=null;save();return done}
+// after a workout is saved, show the next day in its block
+function advance(d){const b=block(),i=b.days.indexOf(d);if(i<0)return;for(let n=1;n<=b.days.length;n++){const j=(i+n)%b.days.length;if(b.days[j].items.length){D.day=j;break}}save()}
+// a workout left open from an earlier day saves itself
+function saveStale(){if(broken||!D.ses||D.ses.date===today())return false;
+  const d=sesDay(),date=D.ses.date,done=commit();
+  if(done.length&&d){advance(d);toast(d.name+' from '+md(date)+' saved')}
+  return true}
 function finish(){const d=sesDay(),sid=D.ses.id,done=commit();
-  if(done.length&&d){const b=block(),i=b.days.indexOf(d);for(let n=1;n<=b.days.length;n++){const j=(i+n)%b.days.length;if(b.days[j].items.length){D.day=j;break}}save()}
+  if(done.length&&d)advance(d);
   stack=[{p:'build'}];if(done.length)stack.push({p:'done',sid,name:d?d.name:'Workout'});history.pushState(stack.length,'');render()}
 const cycle=en=>{en.arrow={up:'same',same:'down',down:'','':'up'}[en.arrow||''];save();render()};
 const arrowBtn=(en,e)=>B(ARW[en.arrow||''],()=>cycle(en),{class:'arrow','aria-label':'Change mark for '+e.n+', now '+(en.arrow||'none')});
@@ -494,7 +502,8 @@ function render(){const app=$('#app'),p=cur().p,old=app.querySelector('main'),y=
 function openLink(){const p=fromLink(location.hash);if(!location.hash.startsWith('#w='))return;history.replaceState(null,'',location.pathname+location.search);if(!p)return toast("That link didn't work.");pasted=p;go('paste')}
 addEventListener('hashchange',openLink);
 addEventListener('storage',e=>{if(e.key===KEY&&e.newValue){try{D=JSON.parse(e.newValue);render()}catch(x){}}});
-history.replaceState(1,'');render();openLink();
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&saveStale()){if(dlg.open)dlg.close();editing=null;stack=[{p:'build'}];render()}});
+history.replaceState(1,'');saveStale();render();openLink();
 if(broken)toast("Saved data couldn't be read. Nothing will be overwritten.");
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
