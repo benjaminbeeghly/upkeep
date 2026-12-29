@@ -62,7 +62,7 @@ dialog .row{border-bottom:1px solid rgba(255,255,255,.07);border-radius:0}
 #toast{position:fixed;left:12px;right:12px;top:calc(70px + env(safe-area-inset-top));max-width:536px;margin:0 auto;background:#1b2321;border:1px solid rgba(255,255,255,.1);border-radius:12px;display:flex;align-items:center;padding:0 6px 0 14px;min-height:48px;z-index:9}
 #toast span{flex:1}#toast button{color:var(--acc);font-weight:600;padding:0 10px}
 [hidden]{display:none!important}
-</style>
+.addrow .li{flex:0 0 52px;padding:0}.addrow .li svg{margin:0!important}</style>
 </head>
 <body>
 <div id="app"></div>
@@ -223,7 +223,7 @@ const back=()=>{if(stack.length>1)history.back()};
 addEventListener('popstate',()=>{if(dlg.open)dlg.close();if(cur().p==='paste')pasted=null;if(stack.length>1)stack.pop();render()});
 
 // ---- walkthrough: each lesson finishes when you do the thing ----
-const LESSONS=[['add','Add an exercise','Type a name below and tap Add. A weight is optional, like "bench 135".'],['pair','Link a superset','With two or more exercises, tap Link, tap the ones that go together, then Confirm.'],['log','Log a set','Tap an exercise, then tap the reps you got. Tap + for another set.'],['fix','Fix a set','Tap a logged set, then tap the right reps or delete it.'],['share','Paste or share a workout','Tap ‹ then Paste a workout. Or tap ⤴ to send this one.'],['history','See your history','Finish a workout, then tap ‹ and History.']];
+const LESSONS=[['add','Add an exercise','Type a name below and tap Add. A weight is optional, like "bench 135".'],['pair','Link a superset','With two or more exercises, tap the link icon, tap the ones that go together, then Confirm.'],['log','Log a set','Tap an exercise, then tap the reps you got. Tap + for another set.'],['fix','Fix a set','Tap a logged set, then tap the right reps or delete it.'],['share','Paste or share a workout','Tap ‹ then Paste a workout. Or tap ⤴ to send this one.'],['history','See your history','Finish a workout, then tap ‹ and History.']];
 const lesson=()=>D.tour.off?null:LESSONS.find(l=>!D.tour.done[l[0]]);
 function mark(id){if(!D.tour.done[id]){D.tour.done[id]=1;save();setTimeout(render)}}
 function coach(){const l=lesson();return l&&h('div',{class:'card coach',id:'coach'},h('h2',{style:'font-size:17px;margin-bottom:2px'},l[1]),h('div',{class:'m'},l[2]),h('div',{class:'row',style:'min-height:44px'},B('Skip tour',()=>{D.tour.off=true;save();render()},{class:'m'}),h('span',{class:'grow'}),h('span',{class:'m'},LESSONS.indexOf(l)+1+' of '+LESSONS.length)))}
@@ -269,8 +269,8 @@ function buildScreen(){
   // tapping a chip must not pull focus from the box, or the keyboard closes
   chips.addEventListener('mousedown',e=>e.preventDefault());
   const active=D.ses&&D.ses.dayId===d.id&&Object.values(D.ses.sets).some(a=>a.length);
-  const dock=h('div',{class:'dock'},coach(),pv,chips,h('form',{class:'addrow',onsubmit:submit},input,h('button',{class:'btn pill'},'Add')),
-    d.items.length>1||active?h('div',{class:'cols'},d.items.length>1?B([linkIcon(),'Link'],startLink,{class:'btn',style:'flex:0 0 116px'}):null,active?B('Finish '+d.name,finish,{class:'btn pill'}):null):'');
+  const dock=h('div',{class:'dock'},coach(),pv,chips,h('form',{class:'addrow',onsubmit:submit},d.items.length>1?B([linkIcon()],startLink,{type:'button',class:'btn li','aria-label':'Link'}):null,input,h('button',{class:'btn pill'},'Add')),
+    active?h('div',{class:'cols'},active?B('Finish '+d.name,finish,{class:'btn pill'}):null):'');
   if(draftText)preview();
   return[hd,first?'':tabs,main,dock]}
 
